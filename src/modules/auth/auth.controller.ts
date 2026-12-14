@@ -22,3 +22,6 @@ export const changePassword = catchAsync(async (req: Request, res: Response) => 
   await authService.changePassword(req.user!.id, req.body.oldPassword, req.body.newPassword);
   sendResponse(res, 200, "পাসওয়ার্ড পরিবর্তন হয়েছে");
 });
+
+
+
