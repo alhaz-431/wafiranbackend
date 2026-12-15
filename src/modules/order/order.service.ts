@@ -10,12 +10,12 @@ import {
 
 type Tx = Prisma.TransactionClient;
 
-const DELIVERY_FEE_DHAKA = 60;
+const DELIVERY_FEE_MYMENSINGH = 60;
 const DELIVERY_FEE_OUTSIDE = 120;
 
 const calcDeliveryFee = (district?: string | null) =>
-  district && /dhaka|ঢাকা/i.test(district)
-    ? DELIVERY_FEE_DHAKA
+  district && /mymensingh|ময়মনসিংহ|ময়মনসিংহ/i.test(district)
+    ? DELIVERY_FEE_MYMENSINGH
     : DELIVERY_FEE_OUTSIDE;
 
 const round = (n: number) => Math.round(n * 100) / 100;
