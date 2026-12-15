@@ -217,3 +217,17 @@ export const adminUpdateStatus = async (id: string, status: OrderStatus) => {
     });
   }, TX_OPTIONS);
 };
+
+
+export const adminDelete = async (id: string) => {
+  const order = await prisma.order.findUnique({ where: { id } });
+  if (!order) throw new AppError(404, "অর্ডার পাওয়া যায়নি");
+
+  return prisma.$transaction(async (tx) => {
+    if (order.status !== "CANCELLED") {
+      await restoreStock(tx, id);
+    }
+    await tx.orderItem.deleteMany({ where: { orderId: id } });
+    return tx.order.delete({ where: { id } });
+  }, TX_OPTIONS);
+};

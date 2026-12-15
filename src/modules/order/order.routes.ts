@@ -19,5 +19,5 @@ router.patch("/my/:id/cancel", controller.cancelMine);
 router.get("/admin/all", authorize("ADMIN"), controller.adminList);
 router.get("/admin/:id", authorize("ADMIN"), controller.adminGet);
 router.patch("/admin/:id/status", authorize("ADMIN"), validate(updateStatusSchema), controller.adminUpdateStatus);
-
+router.delete("/admin/:id", authorize("ADMIN"), controller.adminDelete);
 export default router;

@@ -38,3 +38,7 @@ export const adminGet = catchAsync(async (req: Request, res: Response) => {
 export const adminUpdateStatus = catchAsync(async (req: Request, res: Response) => {
   sendResponse(res, 200, "স্ট্যাটাস আপডেট হয়েছে", await service.adminUpdateStatus(req.params.id, req.body.status));
 });
+
+export const adminDelete = catchAsync(async (req: Request, res: Response) => {
+  sendResponse(res, 200, "অর্ডার ডিলিট হয়েছে", await service.adminDelete(req.params.id));
+});
