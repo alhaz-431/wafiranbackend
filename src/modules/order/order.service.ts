@@ -2,40 +2,54 @@ import { OrderStatus, Prisma } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/AppError";
 import { buildMeta } from "../../utils/pagination";
-import { AdminOrderQuery, CreateOrderInput, UpdateOrderInput } from "./order.validation";
+import {
+  AdminOrderQuery,
+  CreateOrderInput,
+  UpdateOrderInput,
+} from "./order.validation";
 
 type Tx = Prisma.TransactionClient;
 
-// ডেলিভারি চার্জ: client এর সাথে কথা বলে ঠিক করে নিন (পরে admin settings থেকে বদলানো যাবে)
 const DELIVERY_FEE_DHAKA = 60;
 const DELIVERY_FEE_OUTSIDE = 120;
 
 const calcDeliveryFee = (district?: string | null) =>
-  district && /dhaka|ঢাকা/i.test(district) ? DELIVERY_FEE_DHAKA : DELIVERY_FEE_OUTSIDE;
+  district && /dhaka|ঢাকা/i.test(district)
+    ? DELIVERY_FEE_DHAKA
+    : DELIVERY_FEE_OUTSIDE;
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
 type Line = { productId: string; quantity: number };
 
-// একই প্রোডাক্ট দুইবার এলে quantity যোগ করে একটা করে ফেলে
 const mergeItems = (items: Line[]): Line[] => {
   const map = new Map<string, number>();
-  for (const i of items) map.set(i.productId, (map.get(i.productId) ?? 0) + i.quantity);
+  for (const i of items) {
+    map.set(i.productId, (map.get(i.productId) ?? 0) + i.quantity);
+  }
   return [...map].map(([productId, quantity]) => ({ productId, quantity }));
 };
 
-// স্টক চেক করে কেটে নেয়, আর অর্ডারের সময়ের নাম/দাম সংরক্ষণের জন্য lines ফেরত দেয়
 const reserveItems = async (tx: Tx, items: Line[]) => {
   const merged = mergeItems(items);
   const products = await tx.product.findMany({
     where: { id: { in: merged.map((i) => i.productId) }, isActive: true },
   });
   if (products.length !== merged.length) {
-    throw new AppError(400, "একটি বা একাধিক প্রোডাক্ট পাওয়া যায়নি বা বিক্রি বন্ধ আছে");
+    throw new AppError(
+      400,
+      "একটি বা একাধিক প্রোডাক্ট পাওয়া যায়নি বা বিক্রি বন্ধ আছে"
+    );
   }
 
   const byId = new Map(products.map((p) => [p.id, p]));
-  const lines: Array<{ productId: string; name: string; price: number; costPrice: number; quantity: number }> = [];
+  const lines: Array<{
+    productId: string;
+    name: string;
+    price: number;
+    costPrice: number;
+    quantity: number;
+  }> = [];
 
   for (const item of merged) {
     const p = byId.get(item.productId)!;
@@ -43,7 +57,9 @@ const reserveItems = async (tx: Tx, items: Line[]) => {
       where: { id: p.id, stock: { gte: item.quantity } },
       data: { stock: { decrement: item.quantity } },
     });
-    if (count === 0) throw new AppError(400, `"${p.name}" এর স্টক যথেষ্ট নেই`);
+    if (count === 0) {
+      throw new AppError(400, `"${p.name}" এর স্টক যথেষ্ট নেই`);
+    }
 
     lines.push({
       productId: p.id,
@@ -59,7 +75,10 @@ const reserveItems = async (tx: Tx, items: Line[]) => {
 const restoreStock = async (tx: Tx, orderId: string) => {
   const items = await tx.orderItem.findMany({ where: { orderId } });
   for (const i of items) {
-    await tx.product.update({ where: { id: i.productId }, data: { stock: { increment: i.quantity } } });
+    await tx.product.update({
+      where: { id: i.productId },
+      data: { stock: { increment: i.quantity } },
+    });
   }
 };
 
@@ -78,19 +97,22 @@ const reReserveOrderStock = async (tx: Tx, orderId: string) => {
 
 const TX_OPTIONS = { timeout: 15000 };
 
-// ---------- Customer ----------
+// ---------- Customer / Guest ----------
 
-export const create = (userId: string, input: CreateOrderInput) =>
+// Guest user can place an order without login (userId is optional/nullable)
+export const create = (userId: string | null | undefined, input: CreateOrderInput) =>
   prisma.$transaction(async (tx) => {
     const { items, ...fields } = input;
     const lines = await reserveItems(tx, items);
-    const subtotal = round(lines.reduce((s, l) => s + l.price * l.quantity, 0));
+    const subtotal = round(
+      lines.reduce((s, l) => s + l.price * l.quantity, 0)
+    );
     const deliveryFee = calcDeliveryFee(fields.district);
 
     return tx.order.create({
       data: {
         ...fields,
-        userId,
+        userId: userId ?? null,
         deliveryFee,
         total: round(subtotal + deliveryFee),
         items: { create: lines },
@@ -107,12 +129,19 @@ export const listMine = (userId: string) =>
   });
 
 export const getMine = async (userId: string, id: string) => {
-  const order = await prisma.order.findFirst({ where: { id, userId }, include: { items: true } });
+  const order = await prisma.order.findFirst({
+    where: { id, userId },
+    include: { items: true },
+  });
   if (!order) throw new AppError(404, "অর্ডার পাওয়া যায়নি");
   return order;
 };
 
-export const updateMine = async (userId: string, id: string, input: UpdateOrderInput) => {
+export const updateMine = async (
+  userId: string,
+  id: string,
+  input: UpdateOrderInput
+) => {
   const order = await prisma.order.findFirst({ where: { id, userId } });
   if (!order) throw new AppError(404, "অর্ডার পাওয়া যায়নি");
   if (order.status !== "PENDING") {
@@ -126,12 +155,15 @@ export const updateMine = async (userId: string, id: string, input: UpdateOrderI
       await restoreStock(tx, id);
       await tx.orderItem.deleteMany({ where: { orderId: id } });
       const lines = await reserveItems(tx, items);
-      await tx.orderItem.createMany({ data: lines.map((l) => ({ ...l, orderId: id })) });
+      await tx.orderItem.createMany({
+        data: lines.map((l) => ({ ...l, orderId: id })),
+      });
     }
 
-    // মোট দাম সবসময় বর্তমান items থেকে নতুন করে হিসাব
     const current = await tx.orderItem.findMany({ where: { orderId: id } });
-    const subtotal = round(current.reduce((s, i) => s + i.price * i.quantity, 0));
+    const subtotal = round(
+      current.reduce((s, i) => s + i.price * i.quantity, 0)
+    );
     const deliveryFee = calcDeliveryFee(fields.district ?? order.district);
 
     return tx.order.update({
@@ -151,7 +183,11 @@ export const cancelMine = async (userId: string, id: string) => {
 
   return prisma.$transaction(async (tx) => {
     await restoreStock(tx, id);
-    return tx.order.update({ where: { id }, data: { status: "CANCELLED" }, include: { items: true } });
+    return tx.order.update({
+      where: { id },
+      data: { status: "CANCELLED" },
+      include: { items: true },
+    });
   }, TX_OPTIONS);
 };
 
@@ -177,7 +213,10 @@ export const adminList = async (q: AdminOrderQuery) => {
       orderBy: { createdAt: "desc" },
       skip: (q.page - 1) * q.limit,
       take: q.limit,
-      include: { items: true, user: { select: { id: true, name: true, phone: true } } },
+      include: {
+        items: true,
+        user: { select: { id: true, name: true, phone: true } },
+      },
     }),
     prisma.order.count({ where }),
   ]);
@@ -188,7 +227,10 @@ export const adminList = async (q: AdminOrderQuery) => {
 export const adminGet = async (id: string) => {
   const order = await prisma.order.findUnique({
     where: { id },
-    include: { items: true, user: { select: { id: true, name: true, phone: true } } },
+    include: {
+      items: true,
+      user: { select: { id: true, name: true, phone: true } },
+    },
   });
   if (!order) throw new AppError(404, "অর্ডার পাওয়া যায়নি");
   return order;
@@ -217,7 +259,6 @@ export const adminUpdateStatus = async (id: string, status: OrderStatus) => {
     });
   }, TX_OPTIONS);
 };
-
 
 export const adminDelete = async (id: string) => {
   const order = await prisma.order.findUnique({ where: { id } });

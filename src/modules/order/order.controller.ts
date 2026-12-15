@@ -4,9 +4,11 @@ import { sendResponse } from "../../utils/sendResponse";
 import * as service from "./order.service";
 import { adminOrderQuerySchema } from "./order.validation";
 
-// ---- Customer ----
+// ---- Customer / Guest ----
 export const create = catchAsync(async (req: Request, res: Response) => {
-  sendResponse(res, 201, "অর্ডার সফল হয়েছে", await service.create(req.user!.id, req.body));
+  // Guest checkout works without login; attach userId only if an authenticated user exists
+  const userId = (req as any).user?.id ?? null;
+  sendResponse(res, 201, "অর্ডার সফল হয়েছে", await service.create(userId, req.body));
 });
 
 export const listMine = catchAsync(async (req: Request, res: Response) => {
