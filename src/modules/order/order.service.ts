@@ -63,6 +63,19 @@ const restoreStock = async (tx: Tx, orderId: string) => {
   }
 };
 
+const reReserveOrderStock = async (tx: Tx, orderId: string) => {
+  const items = await tx.orderItem.findMany({ where: { orderId } });
+  for (const i of items) {
+    const { count } = await tx.product.updateMany({
+      where: { id: i.productId, stock: { gte: i.quantity } },
+      data: { stock: { decrement: i.quantity } },
+    });
+    if (count === 0) {
+      throw new AppError(400, "অর্ডারটি পুনরায় সক্রিয় করার মতো যথেষ্ট স্টক নেই");
+    }
+  }
+};
+
 const TX_OPTIONS = { timeout: 15000 };
 
 // ---------- Customer ----------
@@ -184,12 +197,23 @@ export const adminGet = async (id: string) => {
 export const adminUpdateStatus = async (id: string, status: OrderStatus) => {
   const order = await prisma.order.findUnique({ where: { id } });
   if (!order) throw new AppError(404, "অর্ডার পাওয়া যায়নি");
-  if (order.status === "CANCELLED" || order.status === "DELIVERED") {
-    throw new AppError(400, "বাতিল বা ডেলিভারি হয়ে যাওয়া অর্ডারের স্ট্যাটাস বদলানো যাবে না");
+
+  const prevStatus = order.status;
+  if (prevStatus === status) {
+    return prisma.order.findUnique({ where: { id }, include: { items: true } });
   }
 
   return prisma.$transaction(async (tx) => {
-    if (status === "CANCELLED") await restoreStock(tx, id);
-    return tx.order.update({ where: { id }, data: { status }, include: { items: true } });
+    if (status === "CANCELLED" && prevStatus !== "CANCELLED") {
+      await restoreStock(tx, id);
+    } else if (prevStatus === "CANCELLED" && status !== "CANCELLED") {
+      await reReserveOrderStock(tx, id);
+    }
+
+    return tx.order.update({
+      where: { id },
+      data: { status },
+      include: { items: true },
+    });
   }, TX_OPTIONS);
 };
