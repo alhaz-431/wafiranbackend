@@ -27,6 +27,8 @@ router.patch("/my/:id/cancel", authenticate, controller.cancelMine);
 // Admin routes
 router.get("/admin/all", authenticate, authorize("ADMIN"), controller.adminList);
 router.get("/admin/:id", authenticate, authorize("ADMIN"), controller.adminGet);
+// Public Guest Order Tracking (no login required)
+router.get("/track", controller.trackPublic);
 router.patch(
   "/admin/:id/status",
   authenticate,

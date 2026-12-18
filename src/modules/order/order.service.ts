@@ -272,3 +272,56 @@ export const adminDelete = async (id: string) => {
     return tx.order.delete({ where: { id } });
   }, TX_OPTIONS);
 };
+
+// ---------- Public Order Tracking (No Login Required) ----------
+export const trackPublic = async (rawCode?: string, rawPhone?: string) => {
+  const code = (rawCode || "").trim();
+  const phoneDigits = (rawPhone || "").replace(/\D/g, "");
+  const normalizedPhone =
+    phoneDigits.startsWith("880") && phoneDigits.length === 13
+      ? phoneDigits.slice(2)
+      : phoneDigits;
+
+  const or: Prisma.OrderWhereInput[] = [];
+
+  if (code) {
+    // WR-0001 বা 0001 বা 1 -> orderNo হিসেবে খুঁজবে
+    const wrMatch = code.match(/^(?:WR-?)?0*(\d+)$/i);
+    if (wrMatch) {
+      or.push({ orderNo: Number(wrMatch[1]) });
+    }
+    // সরাসরি MongoDB/Prisma id দিলে
+    or.push({ id: code });
+  }
+
+  if (normalizedPhone && /^01[3-9]\d{8}$/.test(normalizedPhone)) {
+    or.push({ phone: normalizedPhone });
+  }
+
+  if (or.length === 0) {
+    return [];
+  }
+
+  return prisma.order.findMany({
+    where: { OR: or },
+    orderBy: { createdAt: "desc" },
+    take: 10,
+    select: {
+      id: true,
+      orderNo: true,
+      status: true,
+      deliveryFee: true,
+      total: true,
+      createdAt: true,
+      updatedAt: true,
+      items: {
+        select: {
+          productId: true,
+          name: true,
+          price: true,
+          quantity: true,
+        },
+      },
+    },
+  });
+};

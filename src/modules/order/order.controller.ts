@@ -11,6 +11,13 @@ export const create = catchAsync(async (req: Request, res: Response) => {
   sendResponse(res, 201, "অর্ডার সফল হয়েছে", await service.create(userId, req.body));
 });
 
+export const trackPublic = catchAsync(async (req: Request, res: Response) => {
+  const code = typeof req.query.code === "string" ? req.query.code : "";
+  const phone = typeof req.query.phone === "string" ? req.query.phone : "";
+  const orders = await service.trackPublic(code, phone);
+  sendResponse(res, 200, "অর্ডার ট্র্যাকিং তথ্য", orders);
+});
+
 export const listMine = catchAsync(async (req: Request, res: Response) => {
   sendResponse(res, 200, "আমার অর্ডার", await service.listMine(req.user!.id));
 });
