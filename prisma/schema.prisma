@@ -29,6 +29,32 @@ enum PaymentMethod {
   COD
 }
 
+enum OfferPosition {
+  LEFT
+  RIGHT
+  BOTH
+}
+
+model Offer {
+  id              String        @id @default(cuid())
+  title           String
+  subtitle        String?
+  badge           String?
+  discountPercent Int           @default(0)
+  categorySlug    String?
+  position        OfferPosition @default(BOTH)
+  isActive        Boolean       @default(true)
+  isYearRound     Boolean       @default(false)
+  durationHours   Int?
+  startAt         DateTime?
+  endAt           DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([isActive, position])
+  @@index([categorySlug])
+}
+
 model User {
   id        String     @id @default(cuid())
   name      String
