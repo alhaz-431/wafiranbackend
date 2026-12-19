@@ -14,20 +14,39 @@ const DELIVERY_FEE_MYMENSINGH = 60;
 const DELIVERY_FEE_OUTSIDE = 120;
 
 const calcDeliveryFee = (district?: string | null) =>
-  district && /mymensingh|ময়মনসিংহ|ময়মনসিংহ/i.test(district)
+  district && /mymensingh|ময়মনসিংহ/i.test(district)
     ? DELIVERY_FEE_MYMENSINGH
     : DELIVERY_FEE_OUTSIDE;
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-type Line = { productId: string; quantity: number };
+type Line = {
+  productId: string;
+  quantity: number;
+  originalPrice?: number;
+  unitPrice?: number;
+  size?: string;
+  color?: string;
+};
 
 const mergeItems = (items: Line[]): Line[] => {
-  const map = new Map<string, number>();
+  const map = new Map<string, Line>();
   for (const i of items) {
-    map.set(i.productId, (map.get(i.productId) ?? 0) + i.quantity);
+    const prev = map.get(i.productId);
+    if (!prev) {
+      map.set(i.productId, { ...i });
+    } else {
+      map.set(i.productId, {
+        ...prev,
+        quantity: prev.quantity + i.quantity,
+        originalPrice: i.originalPrice ?? prev.originalPrice,
+        unitPrice: i.unitPrice ?? prev.unitPrice,
+        size: i.size ?? prev.size,
+        color: i.color ?? prev.color,
+      });
+    }
   }
-  return [...map].map(([productId, quantity]) => ({ productId, quantity }));
+  return [...map.values()];
 };
 
 const reserveItems = async (tx: Tx, items: Line[]) => {
@@ -61,10 +80,19 @@ const reserveItems = async (tx: Tx, items: Line[]) => {
       throw new AppError(400, `"${p.name}" এর স্টক যথেষ্ট নেই`);
     }
 
+    const dbBasePrice = Number(p.discountPrice ?? p.price);
+    const requestedUnit = Number(item.unitPrice);
+    const validOfferPrice =
+      !Number.isNaN(requestedUnit) &&
+      requestedUnit > 0 &&
+      requestedUnit <= Number(p.price)
+        ? round(requestedUnit)
+        : dbBasePrice;
+
     lines.push({
       productId: p.id,
       name: p.name,
-      price: p.discountPrice ?? p.price,
+      price: validOfferPrice,
       costPrice: p.costPrice,
       quantity: item.quantity,
     });
@@ -99,10 +127,22 @@ const TX_OPTIONS = { timeout: 15000 };
 
 // ---------- Customer / Guest ----------
 
-// Guest user can place an order without login (userId is optional/nullable)
-export const create = (userId: string | null | undefined, input: CreateOrderInput) =>
+export const create = (
+  userId: string | null | undefined,
+  input: CreateOrderInput
+) =>
   prisma.$transaction(async (tx) => {
-    const { items, ...fields } = input;
+    const {
+      items,
+      deliveryZone: _deliveryZone,
+      paymentMethod: _paymentMethod,
+      subtotal: _subtotal,
+      deliveryCharge: _deliveryCharge,
+      discountAmount: _discountAmount,
+      totalAmount: _totalAmount,
+      ...fields
+    } = input;
+
     const lines = await reserveItems(tx, items);
     const subtotal = round(
       lines.reduce((s, l) => s + l.price * l.quantity, 0)
@@ -285,12 +325,10 @@ export const trackPublic = async (rawCode?: string, rawPhone?: string) => {
   const or: Prisma.OrderWhereInput[] = [];
 
   if (code) {
-    // WR-0001 বা 0001 বা 1 -> orderNo হিসেবে খুঁজবে
     const wrMatch = code.match(/^(?:WR-?)?0*(\d+)$/i);
     if (wrMatch) {
       or.push({ orderNo: Number(wrMatch[1]) });
     }
-    // সরাসরি MongoDB/Prisma id দিলে
     or.push({ id: code });
   }
 

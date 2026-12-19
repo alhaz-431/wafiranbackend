@@ -29,6 +29,10 @@ const orderItems = z
         .int()
         .min(1, "কমপক্ষে ১টা")
         .max(100, "সর্বোচ্চ ১০০টা"),
+      originalPrice: z.coerce.number().min(0).optional(),
+      unitPrice: z.coerce.number().min(0).optional(),
+      size: z.string().trim().max(40).optional(),
+      color: z.string().trim().max(40).optional(),
     })
   )
   .min(1, "কমপক্ষে ১টা প্রোডাক্ট দিন")
@@ -39,6 +43,14 @@ const createOrder = z.object({
   phone: bdPhone,
   address: z.string().trim().min(5, "পূর্ণ ঠিকানা দিন"),
   district: z.string().trim().min(2, "জেলা দিন"),
+  deliveryZone: z
+    .enum(["INSIDE_MYMENSINGH", "OUTSIDE_MYMENSINGH"])
+    .optional(),
+  paymentMethod: z.string().trim().max(30).optional(),
+  subtotal: z.coerce.number().min(0).optional(),
+  deliveryCharge: z.coerce.number().min(0).optional(),
+  discountAmount: z.coerce.number().min(0).optional(),
+  totalAmount: z.coerce.number().min(0).optional(),
   note: z.string().trim().max(500).optional().or(z.literal("")),
   items: orderItems,
 });
