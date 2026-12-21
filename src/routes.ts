@@ -6,6 +6,8 @@ import productRoutes from "./modules/product/product.routes";
 import adminRoutes from "./modules/admin/admin.routes";
 import adminPlusRoutes from "./modules/adminplus/adminplus.routes";
 import settingsRoutes from "./modules/settings/settings.routes";
+import accountsRoutes from "./modules/accounts/accounts.routes";
+
 const router = Router();
 
 router.get("/health", (_req, res) => {
@@ -19,5 +21,6 @@ router.use("/orders", orderRoutes);
 router.use("/admin", adminPlusRoutes);
 router.use("/admin", adminRoutes);
 router.use("/settings", settingsRoutes);
+router.use("/accounts", accountsRoutes);
 
 export default router;

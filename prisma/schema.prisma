@@ -116,14 +116,19 @@ model Order {
   paymentMethod PaymentMethod @default(COD)
   deliveryFee   Float         @default(0)
   total         Float
+  storeId       String?
+  isCollected   Boolean       @default(false)
+  collectedAt   DateTime?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
   user  User?       @relation(fields: [userId], references: [id])
+  store Store?      @relation(fields: [storeId], references: [id])
   items OrderItem[]
 
   @@index([status])
   @@index([createdAt])
+  @@index([storeId, isCollected, collectedAt])
 }
 
 model OrderItem {
@@ -175,10 +180,13 @@ model Expense {
   title     String
   amount    Float
   category  String?
+  storeId   String?
+  store     Store?   @relation(fields: [storeId], references: [id])
   date      DateTime @default(now())
   createdAt DateTime @default(now())
 
   @@index([date])
+  @@index([storeId, date])
 }
 
 model Banner {
@@ -237,4 +245,13 @@ model StoreSetting {
   footerAddress   String   @default("ঢাকা, বাংলাদেশ")
   footerCopyright String   @default("© Wafi Ran. সর্বস্বত্ব সংরক্ষিত।")
   updatedAt       DateTime @updatedAt
+}
+
+model Store {
+  id        String    @id @default(cuid())
+  slug      String    @unique // "wafiran", "khagracharimart"
+  name      String
+  orders    Order[]
+  expenses  Expense[]
+  createdAt DateTime  @default(now())
 }
