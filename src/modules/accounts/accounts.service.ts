@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
@@ -8,10 +8,10 @@ export class AccountsService {
 
     if (month && month !== "ALL") {
       const [y, m] = month.split("-").map(Number);
-      if (y && m) {
+      if (y && m >= 1 && m <= 12) {
         dateFilter = {
-          gte: new Date(y, m - 1, 1),
-          lt: new Date(y, m, 1),
+          gte: new Date(Date.UTC(y, m - 1, 1, 0, 0, 0, 0)),
+          lt: new Date(Date.UTC(y, m, 1, 0, 0, 0, 0)),
         };
       }
     }
@@ -44,7 +44,7 @@ export class AccountsService {
     date?: string;
     storeId?: string;
   }) {
-    const parsedDate = input.date ? new Date(input.date) : new Date();
+    const parsedDate = input.date ? new Date(`${input.date}T00:00:00.000Z`) : new Date();
 
     return prisma.expense.create({
       data: {
@@ -57,24 +57,38 @@ export class AccountsService {
     });
   }
 
-  async deleteExpense(id: string) {
-    const existing = await prisma.expense.findUnique({ where: { id } });
+  async deleteExpense(id: string, storeId?: string) {
+    const existing = await prisma.expense.findFirst({
+      where: { id, ...(storeId ? { storeId } : {}) },
+    });
     if (!existing) return null;
 
-    await prisma.expense.delete({ where: { id } });
-    return { id };
+    await prisma.expense.delete({ where: { id: existing.id } });
+    return { id: existing.id };
   }
 
-  async setOrderCollected(id: string, isCollected: boolean) {
-    const existing = await prisma.order.findUnique({ where: { id } });
+  async setOrderCollected(id: string, isCollected: boolean, storeId?: string) {
+    const existing = await prisma.order.findFirst({
+      where: { id, ...(storeId ? { storeId } : {}) },
+    });
     if (!existing) return null;
 
-    return prisma.order.update({
-      where: { id },
-      data: {
-        isCollected,
-        collectedAt: isCollected ? new Date() : null,
-      },
-    });
+    try {
+      return await prisma.order.update({
+        where: { id: existing.id },
+        data: {
+          isCollected,
+          collectedAt: isCollected ? new Date() : null,
+        },
+      });
+    } catch (err) {
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === "P2025"
+      ) {
+        return null;
+      }
+      throw err;
+    }
   }
 }

@@ -233,9 +233,10 @@ export const cancelMine = async (userId: string, id: string) => {
 
 // ---------- Admin ----------
 
-export const adminList = async (q: AdminOrderQuery) => {
+export const adminList = async (q: AdminOrderQuery, storeId?: string) => {
   const where: Prisma.OrderWhereInput = {};
 
+  if (storeId) where.storeId = storeId;
   if (q.status) where.status = q.status;
   if (q.from || q.to) where.createdAt = { gte: q.from, lte: q.to };
   if (q.search) {
@@ -264,9 +265,9 @@ export const adminList = async (q: AdminOrderQuery) => {
   return { data, meta: buildMeta(q.page, q.limit, total) };
 };
 
-export const adminGet = async (id: string) => {
-  const order = await prisma.order.findUnique({
-    where: { id },
+export const adminGet = async (id: string, storeId?: string) => {
+  const order = await prisma.order.findFirst({
+    where: { id, ...(storeId ? { storeId } : {}) },
     include: {
       items: true,
       user: { select: { id: true, name: true, phone: true } },
