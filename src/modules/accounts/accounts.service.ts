@@ -20,6 +20,7 @@ export class AccountsService {
       prisma.order.findMany({
         where: {
           isCollected: true,
+          accountingCycleId: null,
           ...(storeId ? { storeId } : {}),
           ...(dateFilter ? { collectedAt: dateFilter } : {}),
         },
@@ -27,6 +28,7 @@ export class AccountsService {
       }),
       prisma.expense.findMany({
         where: {
+          accountingCycleId: null,
           ...(storeId ? { storeId } : {}),
           ...(dateFilter ? { date: dateFilter } : {}),
         },
@@ -44,7 +46,9 @@ export class AccountsService {
     date?: string;
     storeId?: string;
   }) {
-    const parsedDate = input.date ? new Date(`${input.date}T00:00:00.000Z`) : new Date();
+    const parsedDate = input.date
+      ? new Date(`${input.date}T00:00:00.000Z`)
+      : new Date();
 
     return prisma.expense.create({
       data: {
@@ -90,5 +94,126 @@ export class AccountsService {
       }
       throw err;
     }
+  }
+
+  async listAccountingCycles(storeId?: string) {
+    const cycles = await prisma.accountingCycle.findMany({
+      orderBy: { createdAt: "desc" },
+      include: {
+        _count: {
+          select: {
+            orders: true,
+            expenses: true,
+          },
+        },
+      },
+    });
+
+    if (!storeId) return cycles;
+
+    return cycles.map((cycle) => cycle);
+  }
+
+  async closeAccountingCycle(input: {
+    name?: string;
+    note?: string;
+    resetCollected?: boolean;
+    storeId?: string;
+  }) {
+    const resetCollected = input.resetCollected !== false;
+    const storeFilter = input.storeId ? { storeId: input.storeId } : {};
+
+    const [collectedOrders, expenses] = await Promise.all([
+      prisma.order.findMany({
+        where: {
+          isCollected: true,
+          accountingCycleId: null,
+          ...storeFilter,
+        },
+        select: { id: true, total: true },
+      }),
+      prisma.expense.findMany({
+        where: {
+          accountingCycleId: null,
+          ...storeFilter,
+        },
+        select: { id: true, amount: true },
+      }),
+    ]);
+
+    const revenueTotal = collectedOrders.reduce(
+      (sum, o) => sum + Number(o.total || 0),
+      0
+    );
+    const expenseTotal = expenses.reduce(
+      (sum, e) => sum + Number(e.amount || 0),
+      0
+    );
+    const netTotal = revenueTotal - expenseTotal;
+
+    const cycleName =
+      input.name && input.name.trim()
+        ? input.name.trim()
+        : `Cycle ${new Date().toISOString().slice(0, 10)}`;
+
+    return prisma.$transaction(async (tx) => {
+      const createdCycle = await tx.accountingCycle.create({
+        data: {
+          name: cycleName,
+          note: input.note?.trim() || null,
+          closedAt: new Date(),
+          isActive: false,
+          revenueTotal,
+          expenseTotal,
+          netTotal,
+        },
+      });
+
+      if (collectedOrders.length > 0) {
+        await tx.order.updateMany({
+          where: { id: { in: collectedOrders.map((o) => o.id) } },
+          data: {
+            accountingCycleId: createdCycle.id,
+            ...(resetCollected ? { isCollected: false, collectedAt: null } : {}),
+          },
+        });
+      }
+
+      if (expenses.length > 0) {
+        await tx.expense.updateMany({
+          where: { id: { in: expenses.map((e) => e.id) } },
+          data: { accountingCycleId: createdCycle.id },
+        });
+      }
+
+      return createdCycle;
+    });
+  }
+
+  async deleteAccountingCycle(id: string, deleteEntries = false) {
+    const existing = await prisma.accountingCycle.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!existing) return null;
+
+    await prisma.$transaction(async (tx) => {
+      if (deleteEntries) {
+        await tx.expense.deleteMany({ where: { accountingCycleId: id } });
+      } else {
+        await tx.expense.updateMany({
+          where: { accountingCycleId: id },
+          data: { accountingCycleId: null },
+        });
+        await tx.order.updateMany({
+          where: { accountingCycleId: id },
+          data: { accountingCycleId: null },
+        });
+      }
+
+      await tx.accountingCycle.delete({ where: { id } });
+    });
+
+    return { id: existing.id };
   }
 }

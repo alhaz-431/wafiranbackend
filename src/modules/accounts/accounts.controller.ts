@@ -6,7 +6,8 @@ const accountsService = new AccountsService();
 export class AccountsController {
   async summary(req: Request, res: Response) {
     try {
-      const month = typeof req.query.month === "string" ? req.query.month : "ALL";
+      const month =
+        typeof req.query.month === "string" ? req.query.month : "ALL";
       const storeId =
         typeof req.query.storeId === "string" ? req.query.storeId : undefined;
 
@@ -77,6 +78,58 @@ export class AccountsController {
       return res.json({ success: true, data: updated });
     } catch (err) {
       console.error("Collect order error:", err);
+      return res.status(500).json({ success: false, message: "Server error" });
+    }
+  }
+
+  async listCycles(req: Request, res: Response) {
+    try {
+      const storeId =
+        typeof req.query.storeId === "string" ? req.query.storeId : undefined;
+      const cycles = await accountsService.listAccountingCycles(storeId);
+      return res.json({ success: true, data: cycles });
+    } catch (err) {
+      console.error("List accounting cycles error:", err);
+      return res.status(500).json({ success: false, message: "Server error" });
+    }
+  }
+
+  async closeCycle(req: Request, res: Response) {
+    try {
+      const { name, note, resetCollected, storeId } = req.body || {};
+      const closed = await accountsService.closeAccountingCycle({
+        name: typeof name === "string" ? name : undefined,
+        note: typeof note === "string" ? note : undefined,
+        resetCollected: resetCollected !== false,
+        storeId: typeof storeId === "string" ? storeId : undefined,
+      });
+
+      return res.status(201).json({ success: true, data: closed });
+    } catch (err) {
+      console.error("Close accounting cycle error:", err);
+      return res
+        .status(500)
+        .json({ success: false, message: "হিসাব ক্লোজ করা যায়নি।" });
+    }
+  }
+
+  async deleteCycle(req: Request, res: Response) {
+    try {
+      const deleteEntries = req.query.deleteEntries === "true";
+      const deleted = await accountsService.deleteAccountingCycle(
+        req.params.id,
+        deleteEntries
+      );
+
+      if (!deleted) {
+        return res
+          .status(404)
+          .json({ success: false, message: "Accounting cycle not found" });
+      }
+
+      return res.json({ success: true, message: "Deleted", id: deleted.id });
+    } catch (err) {
+      console.error("Delete accounting cycle error:", err);
       return res.status(500).json({ success: false, message: "Server error" });
     }
   }
