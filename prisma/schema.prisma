@@ -255,3 +255,14 @@ model Store {
   expenses  Expense[]
   createdAt DateTime  @default(now())
 }
+model Notice {
+  id        String   @id @default(cuid())
+  title     String
+  message   String
+  type      String   @default("info") // "info" | "offer" | "warning"
+  ctaLabel  String?
+  ctaHref   String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
